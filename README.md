@@ -1,61 +1,75 @@
-# llavero
+<p align="center">
+  <img src="assets/logo.svg" width="120" alt="llavero logo">
+</p>
 
-Recover **your own** forgotten credential passwords — a small, containerized
-harness around [John the Ripper](https://github.com/openwall/john) (jumbo) that
-runs on CPU or an NVIDIA GPU, with a correctness self-test gate so a buggy GPU
-kernel can never silently hand you a wrong answer.
+<h1 align="center">llavero</h1>
 
-Built for the everyday case: you have a `.p12`/`.pfx`, a KeePass database, an
-encrypted private key, or a disk image you own, and you've forgotten the
-password but remember roughly what it might be.
+<p align="center">Recover <b>your own</b> forgotten credential passwords — GPU or CPU, without the usual footguns.</p>
+
+---
+
+`llavero` is a small, containerized harness around
+[John the Ripper](https://github.com/openwall/john) (jumbo). It runs on CPU or
+an NVIDIA GPU, and it adds a **correctness self-test gate** so a buggy GPU kernel
+can never silently hand you a wrong answer.
+
+It's built for the everyday case: you own a `.p12`/`.pfx`, a KeePass database, an
+encrypted private key, or a disk image, and you've forgotten the password but
+remember roughly what it might be.
 
 > **Use it only on credentials you own or are explicitly authorized to recover.**
-> It is a wrapper around a standard open-source security tool; treat it with the
-> same responsibility.
+> It wraps a standard open-source security tool; treat it with the same
+> responsibility.
 
 ## Why this exists
 
 Three things make ad-hoc John-on-a-GPU runs annoying, and `llavero` bakes in the
-fixes we learned the hard way:
+fixes:
 
 1. **The Docker GPU/OpenCL gotcha.** `docker run --gpus all` exposes the card to
-   `nvidia-smi` (the *utility* capability) but **not** the OpenCL driver, so John
-   reports *"No OpenCL devices found"*. You need the legacy runtime with full
-   capabilities: `--runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all
-   -e NVIDIA_DRIVER_CAPABILITIES=all`. `llavero` always uses that for GPU runs.
+   `nvidia-smi` but **not** the OpenCL driver, so John reports *"No OpenCL devices
+   found"*. You actually need the legacy runtime with full capabilities:
+   `--runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=all`.
+   `llavero` always uses that for GPU runs.
 2. **The correctness gate.** Some `*-opencl` kernels pass on one vendor's OpenCL
-   and **fail their self-test on another** (we saw `pfx-opencl` fail `cmp_all` on
-   Apple's OpenCL but pass on NVIDIA/CUDA). A failing self-test means wrong
-   results — missed hits or false positives. `llavero run` self-tests the format
-   on the chosen device first and **refuses to crack if it fails**.
-3. **Secret hygiene.** Hashes carry key material (and, for a `.p12`, often the
-   owner's ID in a friendlyName); pot files and logs carry the recovered
-   password. The repo's `.gitignore` keeps all of that out of git, and nothing
-   is ever printed unless you ask for it with `show`.
+   and **fail their self-test on another**. A failing self-test means wrong
+   results — missed hits or false positives. `llavero run` self-tests the chosen
+   format on the chosen device first and **refuses to crack if it fails**.
+3. **Secret hygiene.** Hashes carry key material, and pot files and logs carry
+   the recovered password. The `.gitignore` keeps all of it out of git, and
+   nothing is printed unless you ask for it with `show`.
 
-## Requirements
+## Get it
 
-- Docker.
-- For GPU: an NVIDIA GPU with the driver and the NVIDIA Container Toolkit
-  installed, and the `nvidia` runtime registered with Docker. CPU-only works
-  with nothing extra.
-
-## Quick start
+**Use the published image (no build):**
 
 ```sh
-# 1. Build the image (clones + compiles John; a few minutes the first time).
-./llavero build
+git clone https://github.com/korrd/llavero && cd llavero
+export LLAVERO_IMAGE=ghcr.io/korrd/llavero:latest
+./llavero pull
+```
 
-# 2. Turn your protected file into a John hash. Everything stays in one dir.
-mkdir -p work
-cp ~/mycert.p12 work/
+**Or build it yourself:**
+
+```sh
+./llavero build        # clones + compiles John; a few minutes the first time
+```
+
+Either way you drive it with the `./llavero` script.
+
+## Use it
+
+```sh
+# Work in one directory; the hash and wordlist live here and it's mounted in.
+mkdir -p work && cp ~/mycert.p12 work/
+
+# 1. Turn the protected file into a John hash.
 ./llavero hash --tool pfx2john --in work/mycert.p12 --out work/hash.txt
 
-# 3. Fetch a wordlist into the same dir (rockyou is the usual starting point).
-#    (left to you — wordlists are large and separately licensed)
+# 2. Put a wordlist alongside it (rockyou is a common starting point).
 cp /path/to/rockyou.txt work/
 
-# 4. Run a staged attack. --device auto picks the GPU if OpenCL is available.
+# 3. Run a staged attack. --device auto picks the GPU when OpenCL is available.
 ./llavero run \
     --work work \
     --hash hash.txt \
@@ -64,38 +78,45 @@ cp /path/to/rockyou.txt work/
     --rules Wordlist --rules Jumbo \
     --max-length 19
 
-# 5. If it cracked, reveal the password (this is the only command that prints it).
+# 4. If it cracked, reveal it (the only command that prints the password).
 ./llavero show --work work --hash hash.txt --format pfx-opencl
 ```
 
 `run` tries each wordlist plain first, then with each `--rules` set in the order
-you give them, and stops the instant the hash cracks. List the cheap, likely
-rules first so a run you stop early still did the productive work.
+you list them, and stops the instant the hash cracks. Put the cheap, likely
+rules first so a run you cut short still did the useful work.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `build` | Build the container image (`llavero:local` by default). |
-| `formats` | List every hash format John supports (grep for yours). |
-| `selftest <format> [--cpu\|--gpu]` | Run just the correctness self-test. |
-| `hash --tool T --in F [--out O]` | Run a John `*2john` extractor (e.g. `pfx2john`, `keepass2john`). |
-| `run ...` | The staged attack, with the self-test gate. |
+| `build` | Build the image locally (`llavero:local`). |
+| `pull` | Pull a prebuilt image (set `LLAVERO_IMAGE`). |
+| `formats` | List every hash format John supports. |
+| `selftest <format> [--cpu\|--gpu]` | Run only the correctness self-test. |
+| `hash --tool T --in F [--out O]` | Extract a hash with a John `*2john` tool (e.g. `pfx2john`, `keepass2john`). |
+| `run ...` | The staged attack, behind the self-test gate. |
 | `show ...` | Print the recovered password from the pot file. |
 
-Set `LLAVERO_IMAGE` to use a different image tag.
+## Good practice
 
-## Notes
+- **Pick the right format.** `./llavero formats`, then pass the exact name. For
+  GPU, choose the `*-opencl` variant and let the self-test confirm it's correct
+  on your hardware before committing hours to it.
+- **Mind a shared GPU.** A GPU run takes the card; if it also serves another
+  workload, expect contention.
+- **Keep secrets local.** Never commit the contents of your work directory.
+- **Stay in scope.** Only your own data, or data you're authorized to recover.
 
-- **One GPU, shared.** A GPU run uses whatever card the host exposes. If that
-  card also serves another workload, expect contention — schedule accordingly.
-- **Picking a format.** Use `llavero formats` and pass the exact name to
-  `--format`. For GPU, choose the `*-opencl` variant and let the self-test
-  confirm it's correct on your hardware before you commit hours to it.
+## Images
+
+Published to `ghcr.io/korrd/llavero` by GitHub Actions (`.github/workflows/image.yml`)
+on every push to `main` and on version tags. The package is private until made
+public.
 
 ## License
 
 Not yet licensed — all rights reserved pending review. Note that John the Ripper
-is GPLv2; this repo contains only wrapper scripts and a Dockerfile that *builds*
-John at image time, but anything that redistributes John itself must honor
-GPLv2. Decide the license before publishing.
+is GPLv2; this repo ships only wrapper scripts and a Dockerfile that *builds*
+John at image time, but anything redistributing John itself (including a
+published image) must honor GPLv2. Decide the license before publishing.

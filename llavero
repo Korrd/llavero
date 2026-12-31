@@ -19,7 +19,18 @@ info() { printf 'llavero: %s\n' "$*" >&2; }
 need_docker() { command -v docker >/dev/null 2>&1 || die "docker is required but not found"; }
 nvidia_runtime_present() { docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '"nvidia"'; }
 image_exists() { docker image inspect "$IMAGE" >/dev/null 2>&1; }
-ensure_image() { image_exists || cmd_build; }
+
+# Use the image if it's already local; otherwise pull it (a registry ref like
+# ghcr.io/owner/llavero) or build it (a bare local tag like llavero:local).
+ensure_image() {
+  image_exists && return 0
+  case "$IMAGE" in
+    */*) info "pulling $IMAGE"; docker pull "$IMAGE" || die "could not pull $IMAGE";;
+    *)   cmd_build;;
+  esac
+}
+
+cmd_pull() { need_docker; docker pull "$IMAGE"; }
 
 # Does the GPU actually expose OpenCL *inside* the container? (nvidia-smi working
 # is not enough — see README: --gpus all exposes utility, not compute/OpenCL.)
@@ -164,7 +175,8 @@ usage() {
   cat >&2 <<'USAGE'
 llavero — recover your own forgotten credential passwords (John the Ripper, CPU/GPU)
 
-  llavero build
+  llavero build                 # build the image locally
+  llavero pull                  # pull a prebuilt image (set LLAVERO_IMAGE)
   llavero formats
   llavero selftest <format> [--cpu|--gpu]
   llavero hash --tool <pfx2john|...> --in FILE [--out FILE]
@@ -174,6 +186,8 @@ llavero — recover your own forgotten credential passwords (John the Ripper, CP
 
 Paths for run/show are relative to --work (default: current dir), which is
 mounted into the container. Keep hashes, pot files and wordlists OUT of git.
+Set LLAVERO_IMAGE to use a prebuilt image, e.g.
+  export LLAVERO_IMAGE=ghcr.io/korrd/llavero:latest
 Use only on credentials you own or are explicitly authorized to recover.
 USAGE
 }
@@ -182,6 +196,7 @@ main() {
   local sub="${1:-}"; [ $# -gt 0 ] && shift || true
   case "$sub" in
     build)    cmd_build "$@";;
+    pull)     cmd_pull "$@";;
     formats)  cmd_formats "$@";;
     selftest) cmd_selftest "$@";;
     hash)     cmd_hash "$@";;
