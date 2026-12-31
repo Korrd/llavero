@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+#
+# llavero — recover YOUR OWN forgotten credential passwords.
+#
+# A thin, containerized harness around John the Ripper (jumbo) that runs on CPU
+# or an NVIDIA GPU (OpenCL), with a correctness self-test gate so a buggy GPU
+# kernel can never silently return wrong answers. See README.md.
+#
+# Use only on credentials you own or are explicitly authorized to recover.
+
+set -euo pipefail
+
+IMAGE="${LLAVERO_IMAGE:-llavero:local}"
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+die()  { printf 'llavero: %s\n' "$*" >&2; exit 1; }
+info() { printf 'llavero: %s\n' "$*" >&2; }
+
+need_docker() { command -v docker >/dev/null 2>&1 || die "docker is required but not found"; }
+nvidia_runtime_present() { docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '"nvidia"'; }
+image_exists() { docker image inspect "$IMAGE" >/dev/null 2>&1; }
+ensure_image() { image_exists || cmd_build; }
+
+# Does the GPU actually expose OpenCL *inside* the container? (nvidia-smi working
+# is not enough — see README: --gpus all exposes utility, not compute/OpenCL.)
+gpu_opencl_ok() {
+  nvidia_runtime_present || return 1
+  docker run --rm --runtime=nvidia \
+    -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=all \
+    --entrypoint sh "$IMAGE" -c 'clinfo -l 2>/dev/null | grep -qi device' 2>/dev/null
+}
+
+# john_run <gpu|cpu> <workdir|-> <john args...>
+john_run() {
+  local dev="$1" work="$2"; shift 2
+  local args=(--rm)
+  [ "$work" != "-" ] && args+=(-v "$work:/work")
+  [ "$dev" = gpu ] && args+=(--runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=all)
+  docker run "${args[@]}" "$IMAGE" "$@"
+}
+
+cmd_build() {
+  need_docker
+  info "building $IMAGE (clones + compiles John; the first build takes a few minutes)"
+  docker build -t "$IMAGE" "$SELF_DIR"
+  info "built $IMAGE"
+}
+
+cmd_formats() {
+  need_docker; ensure_image
+  john_run cpu - --list=formats 2>/dev/null | tr ',' '\n' | sed 's/^ *//'
+}
+
+# llavero selftest <format> [--cpu|--gpu]
+cmd_selftest() {
+  need_docker; ensure_image
+  local fmt="" dev="auto"
+  while [ $# -gt 0 ]; do case "$1" in
+    --cpu) dev=cpu;; --gpu) dev=gpu;; -*) die "unknown flag $1";; *) fmt="$1";;
+  esac; shift; done
+  [ -n "$fmt" ] || die "usage: llavero selftest <format> [--cpu|--gpu]"
+  [ "$dev" = auto ] && { gpu_opencl_ok && dev=gpu || dev=cpu; }
+  info "self-test: format=$fmt device=$dev"
+  if john_run "$dev" - --test=0 --format="$fmt"; then
+    info "self-test PASSED for $fmt on $dev"
+  else
+    die "self-test FAILED for $fmt on $dev — this kernel would give unreliable results"
+  fi
+}
+
+# llavero hash --tool <pfx2john|...> --in FILE [--out FILE]
+cmd_hash() {
+  need_docker; ensure_image
+  local tool="" in="" out=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --tool) tool="$2"; shift;; --in) in="$2"; shift;; --out) out="$2"; shift;;
+    *) die "unknown arg $1";;
+  esac; shift; done
+  [ -n "$tool" ] && [ -n "$in" ] || die "usage: llavero hash --tool pfx2john --in FILE [--out FILE]"
+  [ -f "$in" ] || die "input not found: $in"
+  local work base; work="$(cd "$(dirname "$in")" && pwd)"; base="$(basename "$in")"
+  if [ -n "$out" ]; then
+    docker run --rm -v "$work:/work" --entrypoint "/opt/john/run/$tool" "$IMAGE" "/work/$base" > "$out"
+    info "wrote $out"
+  else
+    docker run --rm -v "$work:/work" --entrypoint "/opt/john/run/$tool" "$IMAGE" "/work/$base"
+  fi
+}
+
+# llavero run --hash NAME --format FMT --wordlist NAME [--wordlist NAME]...
+#             [--rules NAME]... [--max-length N] [--device auto|gpu|cpu] [--no-selftest]
+cmd_run() {
+  need_docker
+  local hash="" fmt="" work="." maxlen="" device="auto" selftest=1
+  local wordlists=() rules=()
+  while [ $# -gt 0 ]; do case "$1" in
+    --hash) hash="$2"; shift;; --format) fmt="$2"; shift;; --work) work="$2"; shift;;
+    --wordlist) wordlists+=("$2"); shift;; --rules) rules+=("$2"); shift;;
+    --max-length) maxlen="$2"; shift;; --device) device="$2"; shift;;
+    --no-selftest) selftest=0;; *) die "unknown arg $1";;
+  esac; shift; done
+  [ -n "$hash" ] && [ -n "$fmt" ] || die "usage: llavero run --hash NAME --format FMT --wordlist NAME [--rules NAME]... [--max-length N] [--device auto|gpu|cpu]"
+  [ "${#wordlists[@]}" -gt 0 ] || die "at least one --wordlist is required"
+  work="$(cd "$work" && pwd)" || die "no such --work dir"
+  [ -f "$work/$hash" ] || die "hash file not found under --work: $hash"
+  ensure_image
+
+  if [ "$device" = auto ]; then
+    if gpu_opencl_ok; then device=gpu; info "device: GPU (NVIDIA OpenCL detected)"
+    else device=cpu; info "device: CPU (no GPU OpenCL available)"; fi
+  fi
+
+  local pot="llavero.pot"
+  if [ "$selftest" -eq 1 ]; then
+    info "correctness gate: self-testing $fmt on $device"
+    john_run "$device" "$work" --test=0 --format="$fmt" \
+      || die "self-test FAILED for $fmt on $device — aborting so we never trust a broken kernel (override at your own risk: --no-selftest)"
+    info "self-test passed"
+  else
+    info "WARNING: self-test skipped (--no-selftest) — results are not guaranteed correct"
+  fi
+
+  local base_args=(--format="$fmt" --pot="/work/$pot")
+  [ -n "$maxlen" ] && base_args+=(--max-length="$maxlen")
+
+  # Staged plan: each wordlist plain, then with each ruleset in order. Stop the
+  # moment the pot file has an entry (the hash is cracked).
+  local wl r
+  for wl in "${wordlists[@]}"; do
+    [ -f "$work/$wl" ] || die "wordlist not found under --work: $wl"
+    [ -s "$work/$pot" ] && break
+    info "stage: $wl (plain)"
+    john_run "$device" "$work" "${base_args[@]}" --wordlist="/work/$wl" "/work/$hash" || true
+    if [ "${#rules[@]}" -gt 0 ]; then
+      for r in "${rules[@]}"; do
+        [ -s "$work/$pot" ] && break
+        info "stage: $wl x rules=$r"
+        john_run "$device" "$work" "${base_args[@]}" --wordlist="/work/$wl" --rules="$r" "/work/$hash" || true
+      done
+    fi
+  done
+
+  if [ -s "$work/$pot" ]; then
+    info "RECOVERED — reveal it with:  llavero show --hash $hash --format $fmt --work $work"
+  else
+    info "not recovered with the given wordlists/rules"
+  fi
+}
+
+# llavero show --hash NAME --format FMT [--work DIR]
+cmd_show() {
+  need_docker; ensure_image
+  local hash="" fmt="" work="."
+  while [ $# -gt 0 ]; do case "$1" in
+    --hash) hash="$2"; shift;; --format) fmt="$2"; shift;; --work) work="$2"; shift;;
+    *) die "unknown arg $1";;
+  esac; shift; done
+  [ -n "$hash" ] && [ -n "$fmt" ] || die "usage: llavero show --hash NAME --format FMT [--work DIR]"
+  work="$(cd "$work" && pwd)"
+  john_run cpu "$work" --show --format="$fmt" --pot="/work/llavero.pot" "/work/$hash"
+}
+
+usage() {
+  cat >&2 <<'USAGE'
+llavero — recover your own forgotten credential passwords (John the Ripper, CPU/GPU)
+
+  llavero build
+  llavero formats
+  llavero selftest <format> [--cpu|--gpu]
+  llavero hash --tool <pfx2john|...> --in FILE [--out FILE]
+  llavero run  --hash NAME --format FMT --wordlist NAME [--wordlist NAME]...
+               [--rules NAME]... [--max-length N] [--device auto|gpu|cpu] [--no-selftest]
+  llavero show --hash NAME --format FMT [--work DIR]
+
+Paths for run/show are relative to --work (default: current dir), which is
+mounted into the container. Keep hashes, pot files and wordlists OUT of git.
+Use only on credentials you own or are explicitly authorized to recover.
+USAGE
+}
+
+main() {
+  local sub="${1:-}"; [ $# -gt 0 ] && shift || true
+  case "$sub" in
+    build)    cmd_build "$@";;
+    formats)  cmd_formats "$@";;
+    selftest) cmd_selftest "$@";;
+    hash)     cmd_hash "$@";;
+    run)      cmd_run "$@";;
+    show)     cmd_show "$@";;
+    ""|-h|--help|help) usage;;
+    *) usage; die "unknown subcommand: $sub";;
+  esac
+}
+main "$@"

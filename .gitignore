@@ -1,0 +1,13 @@
+# Never commit recovery inputs or outputs — they hold secrets or key material.
+*.pot
+*.log
+*.rec
+*.hash
+hash*.txt
+
+# Wordlists are large and often separately licensed — keep them local.
+*.txt
+
+# Scratch work dirs
+work/
+out/
