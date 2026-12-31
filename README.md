@@ -78,7 +78,10 @@ cp /path/to/rockyou.txt work/
     --rules Wordlist --rules Jumbo \
     --max-length 19
 
-# 4. If it cracked, reveal it (the only command that prints the password).
+# 4. Prove the recovered password actually OPENS the file (never prints it).
+./skeletonkey verify --work work --in mycert.p12 --hash hash.txt --format pfx-opencl
+
+# 5. If you want to see it, reveal it (the only command that prints the password).
 ./skeletonkey show --work work --hash hash.txt --format pfx-opencl
 ```
 
@@ -96,6 +99,7 @@ rules first so a run you cut short still did the useful work.
 | `selftest <format> [--cpu\|--gpu]` | Run only the correctness self-test. |
 | `hash --tool T --in F [--out O]` | Extract a hash with a John `*2john` tool (e.g. `pfx2john`, `keepass2john`). |
 | `run ...` | The staged attack, behind the self-test gate. |
+| `verify --in F --hash H --format FMT` | Prove the recovered password actually opens the original PKCS#12 file (feeds it to `openssl` on stdin; never prints it). |
 | `show ...` | Print the recovered password from the pot file. |
 
 ## Good practice
@@ -105,6 +109,11 @@ rules first so a run you cut short still did the useful work.
   on your hardware before committing hours to it.
 - **Mind a shared GPU.** A GPU run takes the card; if it also serves another
   workload, expect contention.
+- **A cracked MAC isn't a usable credential — `verify` it.** John confirms the
+  password against the file's MAC, which is not proof it decrypts the key bags.
+  `verify` opens the file for real. Note the footgun it handles: on **OpenSSL 3+**,
+  the classic PKCS#12 algorithms (used by FNMT and many others) fail unless you
+  pass **`-legacy`**; `verify` tries modern PBES2 first, then `-legacy`.
 - **Keep secrets local.** Never commit the contents of your work directory.
 - **Stay in scope.** Only your own data, or data you're authorized to recover.
 

@@ -178,6 +178,53 @@ cmd_show() {
   john_run cpu "$work" --show --format="$fmt" --pot="/work/skeletonkey.pot" "/work/$hash"
 }
 
+# skeletonkey verify --in FILE --hash NAME --format FMT [--work DIR]
+#   Prove the recovered password actually OPENS the original file — a cracked MAC
+#   is not the same as a usable credential. Reads the password from the pot and
+#   feeds it to openssl on stdin: it never appears in argv/`ps` and is never
+#   printed. PKCS#12 (.p12/.pfx) only for now.
+cmd_verify() {
+  need_docker; ensure_image
+  local in="" hash="" fmt="" work="."
+  while [ $# -gt 0 ]; do case "$1" in
+    --in) in="$2"; shift;; --hash) hash="$2"; shift;; --format) fmt="$2"; shift;; --work) work="$2"; shift;;
+    *) die "unknown arg $1";;
+  esac; shift; done
+  [ -n "$in" ] && [ -n "$hash" ] && [ -n "$fmt" ] \
+    || die "usage: skeletonkey verify --in FILE --hash NAME --format FMT [--work DIR]"
+  case "$fmt" in
+    pfx|pfx-opencl) ;;
+    *) die "verify supports PKCS#12 only for now (--format pfx|pfx-opencl); got '$fmt'";;
+  esac
+  work="$(cd "$work" && pwd)" || die "no such --work dir"
+  [ -f "$work/$hash" ] || die "hash file not found under --work: $hash"
+  [ -f "$work/$in" ]   || die "input file not found under --work: $in"
+  [ -s "$work/skeletonkey.pot" ] || die "nothing cracked yet — run 'skeletonkey run' first"
+
+  # Pull the recovered password from the pot without printing it. The $pfxng$ hash
+  # is '$'-delimited (no ':'), so in 'john --show' the field after the first ':'
+  # is the password; the trailing ':::::' fields are stripped.
+  local pw
+  pw="$(john_run cpu "$work" --show --format="$fmt" --pot="/work/skeletonkey.pot" "/work/$hash" 2>/dev/null \
+        | sed -n '1{s/^[^:]*://;s/:::::.*$//;p;}')" || true
+  [ -n "$pw" ] || die "no recovered password in the pot for $hash (did 'run' crack it?)"
+
+  # Prove it opens. On OpenSSL 3 the classic PKCS#12 algorithms (as used by FNMT
+  # and many others) REQUIRE -legacy; modern PBES2 files do not. Try modern first,
+  # then -legacy. Password is piped on stdin, never in argv.
+  local algo=""
+  if   printf '%s' "$pw" | docker run --rm -i -v "$work:/work" --entrypoint openssl "$IMAGE" \
+         pkcs12 -in "/work/$in" -nokeys -passin stdin >/dev/null 2>&1; then
+    algo="modern (PBES2)"
+  elif printf '%s' "$pw" | docker run --rm -i -v "$work:/work" --entrypoint openssl "$IMAGE" \
+         pkcs12 -in "/work/$in" -nokeys -passin stdin -legacy >/dev/null 2>&1; then
+    algo="classic (-legacy)"
+  fi
+  unset pw
+  [ -n "$algo" ] || die "verification FAILED — the pot password does not open $in"
+  info "VERIFIED — the recovered password opens $in [$algo]"
+}
+
 usage() {
   cat >&2 <<'USAGE'
 skeletonkey — recover your own forgotten credential passwords (John the Ripper, CPU/GPU)
@@ -189,9 +236,10 @@ skeletonkey — recover your own forgotten credential passwords (John the Ripper
   skeletonkey hash --tool <pfx2john|...> --in FILE [--out FILE]
   skeletonkey run  --hash NAME --format FMT --wordlist NAME [--wordlist NAME]...
                [--rules NAME]... [--max-length N] [--device auto|gpu|cpu] [--no-selftest]
-  skeletonkey show --hash NAME --format FMT [--work DIR]
+  skeletonkey show   --hash NAME --format FMT [--work DIR]
+  skeletonkey verify --in FILE --hash NAME --format FMT [--work DIR]
 
-Paths for run/show are relative to --work (default: current dir), which is
+Paths for run/show/verify are relative to --work (default: current dir), which is
 mounted into the container. Keep hashes, pot files and wordlists OUT of git.
 Set SKELETONKEY_IMAGE to use a prebuilt image, e.g.
   export SKELETONKEY_IMAGE=ghcr.io/korrd/skeletonkey:latest
@@ -209,6 +257,7 @@ main() {
     hash)     cmd_hash "$@";;
     run)      cmd_run "$@";;
     show)     cmd_show "$@";;
+    verify)   cmd_verify "$@";;
     ""|-h|--help|help) usage;;
     *) usage; die "unknown subcommand: $sub";;
   esac
