@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# llavero — recover YOUR OWN forgotten credential passwords.
+# skeletonkey — recover YOUR OWN forgotten credential passwords.
 #
 # A thin, containerized harness around John the Ripper (jumbo) that runs on CPU
 # or an NVIDIA GPU (OpenCL), with a correctness self-test gate so a buggy GPU
@@ -10,18 +10,18 @@
 
 set -euo pipefail
 
-IMAGE="${LLAVERO_IMAGE:-llavero:local}"
+IMAGE="${SKELETONKEY_IMAGE:-skeletonkey:local}"
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-die()  { printf 'llavero: %s\n' "$*" >&2; exit 1; }
-info() { printf 'llavero: %s\n' "$*" >&2; }
+die()  { printf 'skeletonkey: %s\n' "$*" >&2; exit 1; }
+info() { printf 'skeletonkey: %s\n' "$*" >&2; }
 
 need_docker() { command -v docker >/dev/null 2>&1 || die "docker is required but not found"; }
 nvidia_runtime_present() { docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '"nvidia"'; }
 image_exists() { docker image inspect "$IMAGE" >/dev/null 2>&1; }
 
 # Use the image if it's already local; otherwise pull it (a registry ref like
-# ghcr.io/owner/llavero) or build it (a bare local tag like llavero:local).
+# ghcr.io/owner/skeletonkey) or build it (a bare local tag like skeletonkey:local).
 ensure_image() {
   image_exists && return 0
   case "$IMAGE" in
@@ -62,14 +62,14 @@ cmd_formats() {
   john_run cpu - --list=formats 2>/dev/null | tr ',' '\n' | sed 's/^ *//'
 }
 
-# llavero selftest <format> [--cpu|--gpu]
+# skeletonkey selftest <format> [--cpu|--gpu]
 cmd_selftest() {
   need_docker; ensure_image
   local fmt="" dev="auto"
   while [ $# -gt 0 ]; do case "$1" in
     --cpu) dev=cpu;; --gpu) dev=gpu;; -*) die "unknown flag $1";; *) fmt="$1";;
   esac; shift; done
-  [ -n "$fmt" ] || die "usage: llavero selftest <format> [--cpu|--gpu]"
+  [ -n "$fmt" ] || die "usage: skeletonkey selftest <format> [--cpu|--gpu]"
   [ "$dev" = auto ] && { gpu_opencl_ok && dev=gpu || dev=cpu; }
   info "self-test: format=$fmt device=$dev"
   if john_run "$dev" - --test=0 --format="$fmt"; then
@@ -79,7 +79,7 @@ cmd_selftest() {
   fi
 }
 
-# llavero hash --tool <pfx2john|...> --in FILE [--out FILE]
+# skeletonkey hash --tool <pfx2john|...> --in FILE [--out FILE]
 cmd_hash() {
   need_docker; ensure_image
   local tool="" in="" out=""
@@ -87,7 +87,7 @@ cmd_hash() {
     --tool) tool="$2"; shift;; --in) in="$2"; shift;; --out) out="$2"; shift;;
     *) die "unknown arg $1";;
   esac; shift; done
-  [ -n "$tool" ] && [ -n "$in" ] || die "usage: llavero hash --tool pfx2john --in FILE [--out FILE]"
+  [ -n "$tool" ] && [ -n "$in" ] || die "usage: skeletonkey hash --tool pfx2john --in FILE [--out FILE]"
   [ -f "$in" ] || die "input not found: $in"
   local work base; work="$(cd "$(dirname "$in")" && pwd)"; base="$(basename "$in")"
   if [ -n "$out" ]; then
@@ -98,7 +98,7 @@ cmd_hash() {
   fi
 }
 
-# llavero run --hash NAME --format FMT --wordlist NAME [--wordlist NAME]...
+# skeletonkey run --hash NAME --format FMT --wordlist NAME [--wordlist NAME]...
 #             [--rules NAME]... [--max-length N] [--device auto|gpu|cpu] [--no-selftest]
 cmd_run() {
   need_docker
@@ -110,7 +110,7 @@ cmd_run() {
     --max-length) maxlen="$2"; shift;; --device) device="$2"; shift;;
     --no-selftest) selftest=0;; *) die "unknown arg $1";;
   esac; shift; done
-  [ -n "$hash" ] && [ -n "$fmt" ] || die "usage: llavero run --hash NAME --format FMT --wordlist NAME [--rules NAME]... [--max-length N] [--device auto|gpu|cpu]"
+  [ -n "$hash" ] && [ -n "$fmt" ] || die "usage: skeletonkey run --hash NAME --format FMT --wordlist NAME [--rules NAME]... [--max-length N] [--device auto|gpu|cpu]"
   [ "${#wordlists[@]}" -gt 0 ] || die "at least one --wordlist is required"
   work="$(cd "$work" && pwd)" || die "no such --work dir"
   [ -f "$work/$hash" ] || die "hash file not found under --work: $hash"
@@ -121,7 +121,7 @@ cmd_run() {
     else device=cpu; info "device: CPU (no GPU OpenCL available)"; fi
   fi
 
-  local pot="llavero.pot"
+  local pot="skeletonkey.pot"
   if [ "$selftest" -eq 1 ]; then
     info "correctness gate: self-testing $fmt on $device"
     john_run "$device" "$work" --test=0 --format="$fmt" \
@@ -152,13 +152,13 @@ cmd_run() {
   done
 
   if [ -s "$work/$pot" ]; then
-    info "RECOVERED — reveal it with:  llavero show --hash $hash --format $fmt --work $work"
+    info "RECOVERED — reveal it with:  skeletonkey show --hash $hash --format $fmt --work $work"
   else
     info "not recovered with the given wordlists/rules"
   fi
 }
 
-# llavero show --hash NAME --format FMT [--work DIR]
+# skeletonkey show --hash NAME --format FMT [--work DIR]
 cmd_show() {
   need_docker; ensure_image
   local hash="" fmt="" work="."
@@ -166,28 +166,28 @@ cmd_show() {
     --hash) hash="$2"; shift;; --format) fmt="$2"; shift;; --work) work="$2"; shift;;
     *) die "unknown arg $1";;
   esac; shift; done
-  [ -n "$hash" ] && [ -n "$fmt" ] || die "usage: llavero show --hash NAME --format FMT [--work DIR]"
+  [ -n "$hash" ] && [ -n "$fmt" ] || die "usage: skeletonkey show --hash NAME --format FMT [--work DIR]"
   work="$(cd "$work" && pwd)"
-  john_run cpu "$work" --show --format="$fmt" --pot="/work/llavero.pot" "/work/$hash"
+  john_run cpu "$work" --show --format="$fmt" --pot="/work/skeletonkey.pot" "/work/$hash"
 }
 
 usage() {
   cat >&2 <<'USAGE'
-llavero — recover your own forgotten credential passwords (John the Ripper, CPU/GPU)
+skeletonkey — recover your own forgotten credential passwords (John the Ripper, CPU/GPU)
 
-  llavero build                 # build the image locally
-  llavero pull                  # pull a prebuilt image (set LLAVERO_IMAGE)
-  llavero formats
-  llavero selftest <format> [--cpu|--gpu]
-  llavero hash --tool <pfx2john|...> --in FILE [--out FILE]
-  llavero run  --hash NAME --format FMT --wordlist NAME [--wordlist NAME]...
+  skeletonkey build                 # build the image locally
+  skeletonkey pull                  # pull a prebuilt image (set SKELETONKEY_IMAGE)
+  skeletonkey formats
+  skeletonkey selftest <format> [--cpu|--gpu]
+  skeletonkey hash --tool <pfx2john|...> --in FILE [--out FILE]
+  skeletonkey run  --hash NAME --format FMT --wordlist NAME [--wordlist NAME]...
                [--rules NAME]... [--max-length N] [--device auto|gpu|cpu] [--no-selftest]
-  llavero show --hash NAME --format FMT [--work DIR]
+  skeletonkey show --hash NAME --format FMT [--work DIR]
 
 Paths for run/show are relative to --work (default: current dir), which is
 mounted into the container. Keep hashes, pot files and wordlists OUT of git.
-Set LLAVERO_IMAGE to use a prebuilt image, e.g.
-  export LLAVERO_IMAGE=ghcr.io/korrd/llavero:latest
+Set SKELETONKEY_IMAGE to use a prebuilt image, e.g.
+  export SKELETONKEY_IMAGE=ghcr.io/korrd/skeletonkey:latest
 Use only on credentials you own or are explicitly authorized to recover.
 USAGE
 }

@@ -1,6 +1,6 @@
 name: image
 
-# Builds the container image and publishes it to GHCR (ghcr.io/<owner>/llavero).
+# Builds the container image and publishes it to GHCR (ghcr.io/<owner>/skeletonkey).
 # Pushes on main and on version tags; pull requests build only, never push
 # (login is skipped on PRs, so a fork can't touch the registry).
 

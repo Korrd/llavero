@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="assets/logo.svg" width="120" alt="llavero logo">
+  <img src="assets/logo.svg" width="120" alt="skeletonkey logo">
 </p>
 
-<h1 align="center">llavero</h1>
+<h1 align="center">skeletonkey</h1>
 
 <p align="center">Recover <b>your own</b> forgotten credential passwords — GPU or CPU, without the usual footguns.</p>
 
 ---
 
-`llavero` is a small, containerized harness around
+`skeletonkey` is a small, containerized harness around
 [John the Ripper](https://github.com/openwall/john) (jumbo). It runs on CPU or
 an NVIDIA GPU, and it adds a **correctness self-test gate** so a buggy GPU kernel
 can never silently hand you a wrong answer.
@@ -23,17 +23,17 @@ remember roughly what it might be.
 
 ## Why this exists
 
-Three things make ad-hoc John-on-a-GPU runs annoying, and `llavero` bakes in the
+Three things make ad-hoc John-on-a-GPU runs annoying, and `skeletonkey` bakes in the
 fixes:
 
 1. **The Docker GPU/OpenCL gotcha.** `docker run --gpus all` exposes the card to
    `nvidia-smi` but **not** the OpenCL driver, so John reports *"No OpenCL devices
    found"*. You actually need the legacy runtime with full capabilities:
    `--runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=all`.
-   `llavero` always uses that for GPU runs.
+   `skeletonkey` always uses that for GPU runs.
 2. **The correctness gate.** Some `*-opencl` kernels pass on one vendor's OpenCL
    and **fail their self-test on another**. A failing self-test means wrong
-   results — missed hits or false positives. `llavero run` self-tests the chosen
+   results — missed hits or false positives. `skeletonkey run` self-tests the chosen
    format on the chosen device first and **refuses to crack if it fails**.
 3. **Secret hygiene.** Hashes carry key material, and pot files and logs carry
    the recovered password. The `.gitignore` keeps all of it out of git, and
@@ -44,18 +44,18 @@ fixes:
 **Use the published image (no build):**
 
 ```sh
-git clone https://github.com/korrd/llavero && cd llavero
-export LLAVERO_IMAGE=ghcr.io/korrd/llavero:latest
-./llavero pull
+git clone https://github.com/korrd/skeletonkey && cd skeletonkey
+export SKELETONKEY_IMAGE=ghcr.io/korrd/skeletonkey:latest
+./skeletonkey pull
 ```
 
 **Or build it yourself:**
 
 ```sh
-./llavero build        # clones + compiles John; a few minutes the first time
+./skeletonkey build        # clones + compiles John; a few minutes the first time
 ```
 
-Either way you drive it with the `./llavero` script.
+Either way you drive it with the `./skeletonkey` script.
 
 ## Use it
 
@@ -64,13 +64,13 @@ Either way you drive it with the `./llavero` script.
 mkdir -p work && cp ~/mycert.p12 work/
 
 # 1. Turn the protected file into a John hash.
-./llavero hash --tool pfx2john --in work/mycert.p12 --out work/hash.txt
+./skeletonkey hash --tool pfx2john --in work/mycert.p12 --out work/hash.txt
 
 # 2. Put a wordlist alongside it (rockyou is a common starting point).
 cp /path/to/rockyou.txt work/
 
 # 3. Run a staged attack. --device auto picks the GPU when OpenCL is available.
-./llavero run \
+./skeletonkey run \
     --work work \
     --hash hash.txt \
     --format pfx-opencl \
@@ -79,7 +79,7 @@ cp /path/to/rockyou.txt work/
     --max-length 19
 
 # 4. If it cracked, reveal it (the only command that prints the password).
-./llavero show --work work --hash hash.txt --format pfx-opencl
+./skeletonkey show --work work --hash hash.txt --format pfx-opencl
 ```
 
 `run` tries each wordlist plain first, then with each `--rules` set in the order
@@ -90,8 +90,8 @@ rules first so a run you cut short still did the useful work.
 
 | Command | What it does |
 |---|---|
-| `build` | Build the image locally (`llavero:local`). |
-| `pull` | Pull a prebuilt image (set `LLAVERO_IMAGE`). |
+| `build` | Build the image locally (`skeletonkey:local`). |
+| `pull` | Pull a prebuilt image (set `SKELETONKEY_IMAGE`). |
 | `formats` | List every hash format John supports. |
 | `selftest <format> [--cpu\|--gpu]` | Run only the correctness self-test. |
 | `hash --tool T --in F [--out O]` | Extract a hash with a John `*2john` tool (e.g. `pfx2john`, `keepass2john`). |
@@ -100,7 +100,7 @@ rules first so a run you cut short still did the useful work.
 
 ## Good practice
 
-- **Pick the right format.** `./llavero formats`, then pass the exact name. For
+- **Pick the right format.** `./skeletonkey formats`, then pass the exact name. For
   GPU, choose the `*-opencl` variant and let the self-test confirm it's correct
   on your hardware before committing hours to it.
 - **Mind a shared GPU.** A GPU run takes the card; if it also serves another
@@ -110,7 +110,7 @@ rules first so a run you cut short still did the useful work.
 
 ## Images
 
-Published to `ghcr.io/korrd/llavero` by GitHub Actions (`.github/workflows/image.yml`)
+Published to `ghcr.io/korrd/skeletonkey` by GitHub Actions (`.github/workflows/image.yml`)
 on every push to `main` and on version tags. The package is private until made
 public.
 

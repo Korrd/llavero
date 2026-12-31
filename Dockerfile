@@ -1,4 +1,4 @@
-# Llavero — John the Ripper (jumbo) with OpenCL, in a container.
+# skeletonkey — John the Ripper (jumbo) with OpenCL, in a container.
 #
 # Builds John from openwall upstream, so the image ships both CPU formats and
 # the *-opencl (GPU) formats. Runs on plain Docker for CPU, or via the NVIDIA
