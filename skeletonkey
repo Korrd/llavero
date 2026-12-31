@@ -90,11 +90,18 @@ cmd_hash() {
   [ -n "$tool" ] && [ -n "$in" ] || die "usage: skeletonkey hash --tool pfx2john --in FILE [--out FILE]"
   [ -f "$in" ] || die "input not found: $in"
   local work base; work="$(cd "$(dirname "$in")" && pwd)"; base="$(basename "$in")"
+  # Resolve the extractor: a compiled binary (zip2john, ...) or a Python script
+  # (pfx2john.py, keepass2john.py, ...). Accept the name with or without ".py".
+  local runner='t="$1"; shift; d=/opt/john/run
+    if [ -x "$d/$t" ]; then exec "$d/$t" "$@"
+    elif [ -f "$d/$t.py" ]; then exec python3 "$d/$t.py" "$@"
+    elif [ -f "$d/$t" ]; then exec python3 "$d/$t" "$@"
+    else echo "no such john tool: $t" >&2; exit 2; fi'
   if [ -n "$out" ]; then
-    docker run --rm -v "$work:/work" --entrypoint "/opt/john/run/$tool" "$IMAGE" "/work/$base" > "$out"
+    docker run --rm -v "$work:/work" --entrypoint sh "$IMAGE" -c "$runner" _ "$tool" "/work/$base" > "$out"
     info "wrote $out"
   else
-    docker run --rm -v "$work:/work" --entrypoint "/opt/john/run/$tool" "$IMAGE" "/work/$base"
+    docker run --rm -v "$work:/work" --entrypoint sh "$IMAGE" -c "$runner" _ "$tool" "/work/$base"
   fi
 }
 

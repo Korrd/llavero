@@ -5,10 +5,13 @@
 # container runtime for GPU (see README for the OpenCL gotcha).
 FROM ubuntu:24.04
 
+# python3 + asn1crypto run John's *2john.py hash extractors (pfx2john.py needs
+# asn1crypto); python-is-python3 satisfies their "#!/usr/bin/env python" shebang.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates git build-essential libssl-dev zlib1g-dev yasm \
       libgmp-dev libpcap-dev libbz2-dev pkg-config \
       opencl-headers ocl-icd-opencl-dev clinfo \
+      python3 python-is-python3 python3-asn1crypto \
  && rm -rf /var/lib/apt/lists/*
 
 # Pin to a commit for reproducible builds if you like: --build-arg JOHN_REF=<sha>
