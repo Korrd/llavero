@@ -1,24 +1,81 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="llavero">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#17263E"/>
-      <stop offset="1" stop-color="#0B1422"/>
-    </linearGradient>
-    <linearGradient id="key" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F7D977"/>
-      <stop offset="1" stop-color="#DFA238"/>
+    <radialGradient id="bg" cx="50%" cy="44%" r="68%">
+      <stop offset="0" stop-color="#16233E"/>
+      <stop offset="62%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#06090F"/>
+    </radialGradient>
+    <radialGradient id="steel" cx="40%" cy="36%" r="78%">
+      <stop offset="0" stop-color="#4A596E"/>
+      <stop offset="52%" stop-color="#2B3647"/>
+      <stop offset="100%" stop-color="#151C27"/>
+    </radialGradient>
+    <radialGradient id="burst" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#FFEEB0" stop-opacity="0.95"/>
+      <stop offset="38%" stop-color="#F7C948" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#F7C948" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF8DE"/>
+      <stop offset="55%" stop-color="#FFD24D"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
     </linearGradient>
   </defs>
+
+  <!-- backdrop -->
   <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
-  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="#2A3C59" stroke-width="3"/>
-  <g transform="rotate(-45 128 128)">
-    <!-- bow -->
-    <rect x="92" y="44" width="72" height="72" rx="24" fill="url(#key)"/>
-    <circle cx="128" cy="80" r="14" fill="#0B1422"/>
-    <!-- shaft -->
-    <rect x="120" y="110" width="16" height="98" rx="8" fill="url(#key)"/>
-    <!-- teeth -->
-    <rect x="136" y="172" width="26" height="14" rx="4" fill="url(#key)"/>
-    <rect x="136" y="192" width="17" height="13" rx="4" fill="url(#key)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="#273349" stroke-width="3"/>
+
+  <!-- energy bursting from the breach -->
+  <circle cx="128" cy="130" r="108" fill="url(#burst)"/>
+
+  <!-- vault door -->
+  <circle cx="128" cy="128" r="92" fill="url(#steel)" stroke="#0D131C" stroke-width="4"/>
+  <circle cx="128" cy="128" r="80" fill="none" stroke="#5A6A80" stroke-width="2" opacity="0.55"/>
+
+  <!-- rim bolts -->
+  <g fill="#5E6E85" stroke="#0D131C" stroke-width="2">
+    <circle cx="210" cy="128" r="6"/>
+    <circle cx="186" cy="186" r="6"/>
+    <circle cx="128" cy="210" r="6"/>
+    <circle cx="70"  cy="186" r="6"/>
+    <circle cx="46"  cy="128" r="6"/>
+    <circle cx="70"  cy="70"  r="6"/>
+    <circle cx="128" cy="46"  r="6"/>
+    <circle cx="186" cy="70"  r="6"/>
+  </g>
+
+  <!-- handle spokes + knobs -->
+  <g stroke="#6B7C93" stroke-width="7" stroke-linecap="round">
+    <line x1="128" y1="128" x2="186" y2="128"/>
+    <line x1="128" y1="128" x2="128" y2="186"/>
+    <line x1="128" y1="128" x2="70"  y2="128"/>
+    <line x1="128" y1="128" x2="128" y2="70"/>
+  </g>
+  <g fill="#7A8BA3" stroke="#0D131C" stroke-width="2">
+    <circle cx="186" cy="128" r="7"/>
+    <circle cx="128" cy="186" r="7"/>
+    <circle cx="70"  cy="128" r="7"/>
+    <circle cx="128" cy="70"  r="7"/>
+  </g>
+
+  <!-- central hub + keyhole -->
+  <circle cx="128" cy="128" r="22" fill="#3A4657" stroke="#0D131C" stroke-width="3"/>
+  <circle cx="128" cy="122" r="7" fill="#0C121B"/>
+  <path d="M125 127 L131 127 L134 142 L122 142 Z" fill="#0C121B"/>
+
+  <!-- the breach: a bolt of light tearing the door open -->
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <polyline points="108,36 134,92 110,116 142,134 116,168 152,190 140,236" stroke="#F7C948" stroke-opacity="0.28" stroke-width="22"/>
+    <polyline points="142,134 188,150 174,180" stroke="#F7C948" stroke-opacity="0.28" stroke-width="16"/>
+    <polyline points="108,36 134,92 110,116 142,134 116,168 152,190 140,236" stroke="url(#bolt)" stroke-width="10"/>
+    <polyline points="142,134 188,150 174,180" stroke="url(#bolt)" stroke-width="7"/>
+    <polyline points="108,36 134,92 110,116 142,134 116,168 152,190 140,236" stroke="#FFFAEC" stroke-width="3.2"/>
+  </g>
+
+  <!-- shards flung from the break -->
+  <g stroke="#FFD988" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M156 92 L182 100 L162 118 Z" fill="#3C4A5E"/>
+    <path d="M92 150 L78 176 L106 172 Z" fill="#323E50"/>
   </g>
 </svg>

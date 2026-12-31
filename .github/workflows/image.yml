@@ -1,15 +1,8 @@
 name: image
 
 # Builds the container image and publishes it to GHCR (ghcr.io/<owner>/llavero).
-# Pushes on main and on version tags; pull requests build only, never push.
-#
-# Runs on a self-hosted runner (this project's convention — no GitHub-hosted
-# runners). Register one for this repo under Settings -> Actions -> Runners with
-# the default labels, or adjust `runs-on` below.
-#
-# BEFORE MAKING THIS REPO PUBLIC: set Settings -> Actions -> "Require approval
-# for all external contributors" (or disallow fork PRs), so untrusted fork code
-# never runs on the self-hosted runner.
+# Pushes on main and on version tags; pull requests build only, never push
+# (login is skipped on PRs, so a fork can't touch the registry).
 
 on:
   push:
@@ -23,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
