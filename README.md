@@ -111,12 +111,16 @@ rules first so a run you cut short still did the useful work.
 ## Images
 
 Published to `ghcr.io/korrd/skeletonkey` by GitHub Actions (`.github/workflows/image.yml`)
-on every push to `main` and on version tags. The package is private until made
-public.
+on every push to `main` and on version tags. Set the GHCR package visibility to
+public so anyone can `pull` it.
 
 ## License
 
-Not yet licensed — all rights reserved pending review. Note that John the Ripper
-is GPLv2; this repo ships only wrapper scripts and a Dockerfile that *builds*
-John at image time, but anything redistributing John itself (including a
-published image) must honor GPLv2. Decide the license before publishing.
+Released under the GNU General Public License v2.0 — see [LICENSE](LICENSE).
+John the Ripper, which the image builds in, is GPLv2 too, so a published image
+carries the same terms.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). `main` is protected; changes land through
+pull requests.
